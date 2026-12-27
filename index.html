@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta name="referrer" content="no-referrer"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex,nofollow,noarchive"><title>一封写给你的信</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#152e60;color:#fffaf1;font:18px "Kaiti SC",STKaiti,KaiTi,serif}
+main{position:relative;isolation:isolate;min-height:100vh;min-height:100dvh;display:flex;align-items:center;padding:55px 10vw;overflow:hidden}
+main:before,main:after{content:"";position:absolute;inset:0;z-index:-1;background:url('./sunset.jpg') center/cover no-repeat}
+main:after{background:linear-gradient(90deg,#06183799,transparent 82%),linear-gradient(0deg,#040e2950,transparent 35%)}
+form{width:min(405px,100%);text-align:center;animation:up .9s ease-out}
+svg{width:74px;transform:rotate(-9deg);filter:drop-shadow(0 4px 12px #19325833)}
+h1{font-size:clamp(32px,4vw,46px);font-weight:400;letter-spacing:.045em;margin:26px 0 14px;text-shadow:0 2px 18px #111c48}
+label{display:block;letter-spacing:.09em;line-height:1.6}
+.code{width:270px;max-width:100%;height:68px;margin:32px auto 0;position:relative;display:flex;gap:12px}
+i{flex:1;display:grid;place-items:center;border-radius:12px;border:1px solid #fff9;background:#fffcf51a;backdrop-filter:blur(13px);font:25px Georgia;box-shadow:0 5px 14px #00133b15}
+.code:focus-within i.active{outline:2px solid #ffc5b6;outline-offset:3px}
+input{position:absolute;inset:0;cursor:text;font-size:20px;opacity:0;width:100%;height:100%}
+button{height:52px;min-width:184px;background:#ffe4d9;color:#342b47;border:0;border-radius:32px;font:inherit;letter-spacing:.14em;cursor:pointer;box-shadow:0 6px 24px #16204330}
+button:hover{background:#fff3ea}button:active{transform:scale(.98)}
+p{font:16px/1.4 system-ui,sans-serif;min-height:24px;color:#ffede6;margin:12px auto;text-shadow:0 1px 4px #091532}
+@keyframes up{from{opacity:0;transform:translateY(10px)}}
+@media(max-aspect-ratio:1/1){main{padding: max(7vh,36px) 18px 48px;align-items:flex-start;justify-content:center;background:linear-gradient(#11265a,#394c85 40%,#dc8893)}
+main:before{top:28%;background-position:85% bottom;mask-image:linear-gradient(transparent,#000 24%);-webkit-mask-image:linear-gradient(transparent,#000 24%)}
+main:after{background:linear-gradient(0deg,#03142b50,transparent 35%,#18295255 54%,transparent 79%)}
+h1{margin:2.3vh 0 1.5vh;font-size:clamp(30px,8.6vw,44px)}svg{width:58px}.code{height:59px;width:246px;margin-top:3.2vh}p{margin:1vh 0}button{height:47px}}
+@media(max-height:530px){main{padding:15px 4vw}form{width:50%}svg{width:40px}h1{font-size:26px;margin:12px 0}.code{height:45px;width:215px;margin:15px auto 0}p{margin:5px auto}button{height:40px}}
+</style></head><body><main>
+<form action="#" method="post">
+<svg viewBox="0 0 80 60" fill="none" stroke="#fff9ee" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="74" height="50" rx="6"/><path d="m5 9 35 25L75 9M6 52l24-24m44 24L50 28"/><path fill="#ffb6ab" stroke="none" d="M40 42C15 25 33 15 40 25C47 15 65 25 40 42Z"/></svg>
+<h1>一封写给你的信</h1>
+<label for="pin">输入我们的四位密码</label>
+<div class="code"><i></i><i></i><i></i><i></i><input required id="pin" type="password" name="pin" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" autocomplete="off" aria-describedby="msg"></div>
+<p id="msg" role="status"></p>
+<button>拆开这封信</button>
+</form></main>
+<script>
+const input=document.querySelector('input'),form=document.querySelector('form'),msg=document.querySelector('p');
+function paint(){document.querySelectorAll('i').forEach((box,i)=>{box.textContent=i<input.value.length?'●':'';box.classList.toggle('active',i===input.value.length)})}
+input.oninput=()=>{input.value=input.value.replace(/[^0-9]/g,'');msg.textContent='';paint()};
+input.oninvalid=e=>{e.preventDefault();msg.textContent='请填满四位数字';input.focus()};
+const openLetter=async (fragment,code,blob)=>{
+ const raw=await crypto.subtle.importKey('raw',new TextEncoder().encode(fragment+':'+code),'PBKDF2',false,['deriveKey']);
+ const k=await crypto.subtle.deriveKey({name:'PBKDF2',salt:blob.slice(0,16),iterations:600000,hash:'SHA-256'},raw,{name:'AES-GCM',length:256},false,['decrypt']);
+ return new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:blob.slice(16,28)},k,blob.slice(28)))
+};
+
+function keyFromLink(){return location.hash.slice(1).split(/[?&]/)[0]}
+const ready=()=>{const valid=/^[a-zA-Z0-9_-]{32}$/.test(keyFromLink());form.querySelector('button').disabled=!valid;input.disabled=!valid;msg.textContent=valid?'':'请使用完整的专属链接或扫描邀请卡';return valid};
+window.addEventListener('hashchange',ready);
+ready();
+let box;
+form.onsubmit=async e=>{
+ e.preventDefault();if(form.busy||!ready())return;
+ if(!window.crypto?.subtle){msg.textContent='请用系统浏览器打开完整链接';return}
+ form.busy=true;msg.textContent='正在拆信…';
+ try{
+  if(!box){const res=await fetch('./letter.bin',{cache:'no-store'});if(!res.ok)throw Error();box=new Uint8Array(await res.arrayBuffer())}
+  const content=await openLetter(keyFromLink(),input.value,box);
+  input.value='';document.open();document.write(content);document.close()
+ }catch{input.value='';paint();msg.textContent=box?'请检查密码和链接是否正确':'网络连接失败，请稍后再试';input.focus()}
+ finally{form.busy=false}
+};
+paint();
+</script></body></html>
