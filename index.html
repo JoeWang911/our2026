@@ -39,6 +39,14 @@ const input=document.querySelector('input'),form=document.querySelector('form'),
 function paint(){document.querySelectorAll('i').forEach((box,i)=>{box.textContent=i<input.value.length?'●':'';box.classList.toggle('active',i===input.value.length)})}
 input.oninput=()=>{input.value=input.value.replace(/[^0-9]/g,'');msg.textContent='';paint()};
 input.oninvalid=e=>{e.preventDefault();msg.textContent='请填满四位数字';input.focus()};
+function prepareMusic(){
+ try{
+  const AudioEngine=window.AudioContext||window.webkitAudioContext;
+  if(!AudioEngine)return;
+  const ac=window.letterAudio||(window.letterAudio=new AudioEngine());
+  ac.resume().catch(()=>{});
+ }catch{}
+}
 const openLetter=async (fragment,code,blob)=>{
  const raw=await crypto.subtle.importKey('raw',new TextEncoder().encode(fragment+':'+code),'PBKDF2',false,['deriveKey']);
  const k=await crypto.subtle.deriveKey({name:'PBKDF2',salt:blob.slice(0,16),iterations:600000,hash:'SHA-256'},raw,{name:'AES-GCM',length:256},false,['decrypt']);
@@ -51,7 +59,7 @@ window.addEventListener('hashchange',ready);
 ready();
 let box;
 form.onsubmit=async e=>{
- e.preventDefault();if(form.busy||!ready())return;
+ e.preventDefault();if(form.busy||!ready())return;prepareMusic();
  if(!window.crypto?.subtle){msg.textContent='请用系统浏览器打开完整链接';return}
  form.busy=true;msg.textContent='正在拆信…';
  try{
