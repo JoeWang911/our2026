@@ -58,16 +58,54 @@ const ready=()=>{const valid=/^[a-zA-Z0-9_-]{32}$/.test(keyFromLink());form.quer
 window.addEventListener('hashchange',ready);
 ready();
 let box;
+async function downloadLetter(){
+ const controller=typeof AbortController==='function'?new AbortController():null;
+ let timer;
+ const arm=(ms=45000)=>{clearTimeout(timer);if(controller)timer=setTimeout(()=>controller.abort(),ms)};
+ arm();
+ try{
+  const res=await fetch('./letter.bin?v=180939b',{cache:'default',...(controller?{signal:controller.signal}:{})});
+  if(!res.ok)throw new Error('http');
+  const total=Number(res.headers.get('Content-Length'))||88754812;
+  if(!res.body||!res.body.getReader){
+   msg.textContent='正在下载回忆，请稍候…';arm(180000);
+   return new Uint8Array(await res.arrayBuffer());
+  }
+  const reader=res.body.getReader(),chunks=[];
+  let size=0;
+  while(true){
+   arm();
+   const {done,value}=await reader.read();
+   if(done)break;
+   chunks.push(value);size+=value.byteLength;
+   msg.textContent='正在下载回忆 '+Math.min(100,Math.floor(size/total*100))+'%';
+  }
+  if(size!==88754812)throw new Error('incomplete');
+  const data=new Uint8Array(size);let off=0;
+  for(const chunk of chunks){data.set(chunk,off);off+=chunk.length}
+  return data;
+ }finally{clearTimeout(timer)}
+}
 form.onsubmit=async e=>{
  e.preventDefault();if(form.busy||!ready())return;prepareMusic();
  if(!window.crypto?.subtle){msg.textContent='请用系统浏览器打开完整链接';return}
- form.busy=true;msg.textContent='正在拆信…';
+ form.busy=true;const button=form.querySelector('button');button.disabled=true;input.readOnly=true;
+ const fragment=keyFromLink(),pin=input.value;
  try{
-  if(!box){const res=await fetch('./letter.bin',{cache:'no-store'});if(!res.ok)throw Error();box=new Uint8Array(await res.arrayBuffer())}
-  const content=await openLetter(keyFromLink(),input.value,box);
+  if(!box){
+   msg.textContent='正在连接服务器…';
+   try{box=await downloadLetter()}
+   catch{msg.textContent='下载未完成，请检查网络后点击重试';return}
+  }
+  msg.textContent='正在解密回忆…';
+  await new Promise(resolve=>setTimeout(resolve,20));
+  let content;
+  try{content=await openLetter(fragment,pin,box)}
+  catch{input.value='';paint();msg.textContent='请检查密码和链接是否正确';return}
+  msg.textContent='正在打开纪念册…';
   input.value='';document.open();document.write(content);document.close()
- }catch{input.value='';paint();msg.textContent=box?'请检查密码和链接是否正确':'网络连接失败，请稍后再试';input.focus()}
- finally{form.busy=false}
+ }catch{msg.textContent='打开失败，请重试'}
+ finally{form.busy=false;button.disabled=!/^[a-zA-Z0-9_-]{32}$/.test(keyFromLink());input.readOnly=false;input.focus()}
 };
 paint();
 </script></body></html>
