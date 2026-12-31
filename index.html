@@ -59,32 +59,36 @@ window.addEventListener('hashchange',ready);
 ready();
 let box;
 async function downloadLetter(){
- const controller=typeof AbortController==='function'?new AbortController():null;
- let timer;
- const arm=(ms=45000)=>{clearTimeout(timer);if(controller)timer=setTimeout(()=>controller.abort(),ms)};
- arm();
- try{
-  const res=await fetch('./letter.bin?v=180939b',{cache:'default',...(controller?{signal:controller.signal}:{})});
-  if(!res.ok)throw new Error('http');
-  const total=Number(res.headers.get('Content-Length'))||88754812;
-  if(!res.body||!res.body.getReader){
-   msg.textContent='正在下载回忆，请稍候…';arm(180000);
-   return new Uint8Array(await res.arrayBuffer());
+ const total=19014168,partSize=262144,count=73,prefix='./letter-parts/78d6d581f875/';
+ const result=new Uint8Array(total);
+ let next=0,loaded=0,failure=null;
+ async function getPart(i){
+  const expected=Math.min(partSize,total-i*partSize);
+  const file=prefix+'part-'+String(i).padStart(2,'0')+'.bin';
+  for(let attempt=0;attempt<2;attempt++){
+   const controller=typeof AbortController==='function'?new AbortController():null;
+   const timer=controller?setTimeout(()=>controller.abort(),30000):null;
+   try{
+    const res=await fetch(file,{cache:attempt?'reload':'default',...(controller?{signal:controller.signal}:{})});
+    if(!res.ok)throw new Error('http');
+    const bytes=new Uint8Array(await res.arrayBuffer());
+    if(bytes.length!==expected)throw new Error('incomplete');
+    return bytes;
+   }catch(e){if(attempt===1)throw e}
+   finally{if(timer)clearTimeout(timer)}
   }
-  const reader=res.body.getReader(),chunks=[];
-  let size=0;
-  while(true){
-   arm();
-   const {done,value}=await reader.read();
-   if(done)break;
-   chunks.push(value);size+=value.byteLength;
-   msg.textContent='正在下载回忆 '+Math.min(100,Math.floor(size/total*100))+'%';
+ }
+ async function worker(){
+  while(!failure&&next<count){
+   const i=next++;
+   try{const bytes=await getPart(i);result.set(bytes,i*partSize);loaded+=bytes.length;
+    msg.textContent='正在下载回忆 '+Math.floor(loaded/total*100)+'%';
+   }catch(e){failure=e}
   }
-  if(size!==88754812)throw new Error('incomplete');
-  const data=new Uint8Array(size);let off=0;
-  for(const chunk of chunks){data.set(chunk,off);off+=chunk.length}
-  return data;
- }finally{clearTimeout(timer)}
+ }
+ await Promise.all(Array.from({length:Math.min(count,5)},worker));
+ if(failure||loaded!==total)throw failure||new Error('incomplete');
+ return result;
 }
 form.onsubmit=async e=>{
  e.preventDefault();if(form.busy||!ready())return;prepareMusic();
